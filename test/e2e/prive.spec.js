@@ -65,6 +65,7 @@ test('pas de courrier en privé, et Ctrl+N rouvre la fenêtre normale', async ({
   await ui.evaluate(() => window.nav.newTab('explora://mail/'));
   await expect((await app.page('explora://mail/')).locator('#folders')).toContainText('navigation privée');
   await app.ui.close();
+  await expect.poll(() => app.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
   await app.press('Control+N', 'index.html?private=1');
   await expect.poll(() => app.app.windows().filter((w) => w.url().endsWith('renderer/index.html')).length).toBe(1);
 });

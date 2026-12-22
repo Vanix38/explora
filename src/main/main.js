@@ -69,6 +69,7 @@ function sendToAllUis(channel, payload) {
 // Fenêtre à laquelle appartient un webContents (interface ou onglet)
 function ctxFor(webContents) {
   for (const ctx of windows) {
+    if (ctx.win.isDestroyed()) continue; // fermeture en cours, « closed » pas encore reçu
     if (ctx.win.webContents === webContents || ctx.tabs.tabFor(webContents)) return ctx;
   }
   return null;
@@ -361,7 +362,7 @@ const windowBackground = (isPrivate) => {
 
 // Ctrl+N : ramène la fenêtre normale (ou la rouvre si elle a été fermée)
 function openNormalWindow() {
-  if (!mainCtx) {
+  if (!mainCtx || mainCtx.win.isDestroyed()) {
     createWindow({ restore: false });
     return;
   }
