@@ -52,6 +52,23 @@ npm start
 
 `npm install` télécharge aussi le binaire Electron (script `postinstall`).
 
+## Tests
+
+```bash
+npm test                          # tout (environ 4 minutes)
+npm run test:unit                 # logique seule, sans fenêtre (2 secondes)
+npm run test:e2e                  # le vrai Explora, piloté par Playwright
+npx playwright test onglets       # un seul fichier (test/e2e/onglets.spec.js)
+```
+
+Les tests n'utilisent ni ton profil ni internet : chaque test lance Explora sur un profil jetable, et tous
+les sites (recherche, IA, messageries, Google…) sont remplacés par des serveurs locaux. Des fenêtres
+s'ouvrent et se ferment pendant `test:e2e` : ne touche pas au clavier ni à la souris. La même suite tourne
+sous Windows sur GitHub à chaque pull request (`.github/workflows/tests.yml`).
+
+Pas couvert, à vérifier à la main : le vrai Chrome Web Store, l'arrivée de la question sur les vrais sites
+d'IA, la connexion à un vrai compte Google, l'import des favoris d'un vrai navigateur, l'installeur.
+
 ## Fonctionnalités
 
 - Barre d'onglets : nouvel onglet, fermeture (bouton × ou clic molette), changement d'onglet ; clic droit sur un
@@ -386,6 +403,10 @@ src/
 assets/brand/ logos sources (SVG et PNG transparents)
 build/        icône de l'app (icon.ico, icon.png)
 scripts/      make-icon.js (génération de l'icône)
+test/
+  unit/       logique (recherche, historique, favoris, réglages, onglets) avec un faux Electron
+  e2e/        un fichier par fonctionnalité, dans le vrai Explora
+  support/    lancement isolé (explora.js, hook.js), faux internet (web.js), fausse messagerie
 ```
 
 Sécurité :
