@@ -19,7 +19,7 @@ let queue = Promise.resolve();
 function start() {
   if (proc) return proc;
   proc = utilityProcess.fork(path.join(__dirname, 'worker.js'), [], {
-    serviceName: 'Custom Nav – traduction',
+    serviceName: 'Explora – traduction',
     stdio: 'ignore',
   });
   proc.on('message', ({ id, result, error }) => {

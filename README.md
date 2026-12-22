@@ -58,10 +58,11 @@ npm start
 npm test                          # tout (environ 4 minutes)
 npm run test:unit                 # logique seule, sans fenêtre (2 secondes)
 npm run test:e2e                  # le vrai Explora, piloté par Playwright
+npm run test:moteur               # le vrai moteur de traduction (télécharge ses modèles la première fois)
 npx playwright test onglets       # un seul fichier (test/e2e/onglets.spec.js)
 ```
 
-Les tests n'utilisent ni ton profil ni internet : chaque test lance Explora sur un profil jetable, et tous
+`npm test` n'utilise ni ton profil ni internet : chaque test lance Explora sur un profil jetable, et tous
 les sites (recherche, IA, messageries, Google…) sont remplacés par des serveurs locaux. Des fenêtres
 s'ouvrent et se ferment pendant `test:e2e` : ne touche pas au clavier ni à la souris. La même suite tourne
 sous Windows sur GitHub à chaque pull request (`.github/workflows/tests.yml`).
@@ -174,7 +175,7 @@ dépendent de scripts que YouTube change souvent, le blocage peut y être imparf
 Traduction intégrée avec [Bergamot](https://browser.mt/), le moteur de **Firefox Translations**
 (`@browsermt/bergamot-translator`, licence MPL-2.0) : le texte est traduit **sur le PC**, rien n'est envoyé à
 un service en ligne. Seuls les modèles de langue sont téléchargés une fois (25 à 70 Mo par langue, vérifiés par
-empreinte SHA-256) dans `%APPDATA%\custom-nav\translation`.
+empreinte SHA-256) dans `%APPDATA%\Explora\translation`.
 
 - **Bouton 文A dans la barre d'adresse** : il apparaît quand la page est dans une autre langue que la langue
   choisie (le français par défaut). Un clic ouvre le menu : traduire, afficher la page originale, corriger la
@@ -435,6 +436,7 @@ scripts/      make-icon.js (génération de l'icône)
 test/
   unit/       logique (recherche, historique, favoris, réglages, onglets) avec un faux Electron
   e2e/        un fichier par fonctionnalité, dans le vrai Explora
+  moteur/     traduction avec le vrai moteur et de vrais modèles (utilise internet)
   support/    lancement isolé (explora.js, hook.js), faux internet (web.js), fausse messagerie
 ```
 

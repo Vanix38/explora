@@ -1,5 +1,5 @@
 // Modèles de traduction Bergamot : liste des modèles disponibles, téléchargement
-// (avec vérification SHA-256) et stockage dans %APPDATA%\custom-nav\translation.
+// (avec vérification SHA-256) et stockage dans %APPDATA%\Explora\translation.
 // Les modèles sont ceux du projet Bergamot (browser.mt), le même moteur que
 // Firefox Translations. Un modèle traduit une langue vers l'anglais ou depuis
 // l'anglais ; entre deux autres langues, on passe par l'anglais (pivot).

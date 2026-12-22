@@ -9,6 +9,7 @@
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "node --test \"test/unit/*.test.js\"",
     "test:e2e": "playwright test",
+    "test:moteur": "node --test test/moteur/moteur.test.js",
     "dist": "electron-builder --win nsis --x64",
     "icon": "electron scripts/make-icon.js",
     "postinstall": "install-electron"

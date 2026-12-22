@@ -1,7 +1,9 @@
 // Chargé dans le processus principal d'Electron AVANT l'app (option -r), par
 // test/support/explora.js. Isole les tests du vrai profil et d'internet, et rend
 // pilotables les éléments natifs (menus, boîtes de dialogue, notifications).
-const { app, BrowserWindow, Menu, Notification, dialog, safeStorage, shell } = require('electron');
+const { EventEmitter } = require('events');
+const fs = require('fs');
+const { app, BrowserWindow, Menu, Notification, dialog, safeStorage, shell, utilityProcess } = require('electron');
 
 const cfg = JSON.parse(process.env.EXPLORA_TEST);
 
@@ -13,7 +15,7 @@ app.commandLine.appendSwitch('host-resolver-rules', `MAP *:80 127.0.0.1:${cfg.ht
 app.commandLine.appendSwitch('ignore-certificate-errors');
 app.commandLine.appendSwitch('no-proxy-server');
 
-const t = { menu: null, dialogs: [], answers: [], notifications: [], opened: [], filters: cfg.filters };
+const t = { menu: null, dialogs: [], answers: [], notifications: [], opened: [], filters: cfg.filters, engine: { error: null, wait: null } };
 global.__test = t;
 
 // Une erreur non rattrapée ouvre normalement une boîte de dialogue qui bloque
@@ -44,6 +46,37 @@ for (const name of ['showMessageBox', 'showOpenDialog', 'showSaveDialog']) {
 shell.openPath = async (p) => { t.opened.push(p); return ''; };
 Notification.isSupported = () => true;
 Notification.prototype.show = function show() { t.notifications.push(this); };
+
+// Faux moteur de traduction, avec le protocole de src/main/translation/worker.js :
+// « enfr(texte) ». `t.engine.error` le fait échouer, `t.engine.wait` (promesse)
+// retient ses réponses.
+utilityProcess.fork = () => {
+  const proc = new EventEmitter();
+  const loaded = new Set();
+  const api = {
+    load({ key, files }) {
+      for (const f of [files.model, files.lex, ...files.vocabs]) fs.accessSync(f);
+      loaded.add(key);
+      return true;
+    },
+    free: (key) => loaded.delete(key),
+    async translate({ keys, texts }) {
+      await t.engine.wait;
+      if (t.engine.error) throw new Error(t.engine.error);
+      for (const k of keys) if (!loaded.has(k)) throw new Error(`Modèle non chargé : ${k}`);
+      return texts.map((text) => keys.reduce((out, k) => `${k}(${out})`, text));
+    },
+  };
+  proc.postMessage = async ({ id, name, args }) => {
+    try {
+      proc.emit('message', { id, result: await api[name](...args) });
+    } catch (e) {
+      proc.emit('message', { id, error: e.message });
+    }
+  };
+  proc.kill = () => setImmediate(() => proc.emit('exit', 0));
+  return proc;
+};
 
 // Pas de trousseau système sur une machine Linux de test ; sous Windows, le
 // vrai chiffrement (DPAPI) est utilisé.
