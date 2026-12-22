@@ -433,7 +433,11 @@ class MessengerPanel {
       event.preventDefault();
     } else if (key === 'f5' || (ctrl && key === 'r')) {
       // recharge l'intégration affichée, pas l'onglet
-      if (this.openId) this.views.get(this.openId)?.view.webContents.reload();
+      const wc = this.openId && this.views.get(this.openId)?.view.webContents;
+      // au tour suivant : voir TabManager.reload
+      setImmediate(() => {
+        if (wc && !wc.isDestroyed()) wc.reload();
+      });
       event.preventDefault();
     } else if (ctrl && key === 'w') {
       // Ctrl+W dans une intégration referme le panneau, pas un onglet

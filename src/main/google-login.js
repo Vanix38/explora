@@ -27,15 +27,21 @@ function isGoogleLogin(url) {
 
 // En-têtes : user-agent Firefox et pas d'indices client « Sec-CH-UA »
 // (Firefox n'en envoie pas, et ils trahiraient Chromium).
+// À l'inverse, la première page ouverte en quittant la connexion part encore avec
+// l'user-agent Firefox de l'onglet (changé trop tard pour elle) : on le corrige.
 function patchSession(ses) {
-  const urls = [...LOGIN_HOSTS].map((host) => `https://${host}/*`);
-  ses.webRequest.onBeforeSendHeaders({ urls }, (details, callback) => {
+  ses.webRequest.onBeforeSendHeaders({ urls: ['https://*/*', 'http://*/*'] }, (details, callback) => {
     const headers = details.requestHeaders;
+    if (!isGoogleLogin(details.url)) {
+      if (headers['User-Agent'] !== FIREFOX_UA) return callback({});
+      headers['User-Agent'] = app.userAgentFallback;
+      return callback({ requestHeaders: headers });
+    }
     for (const name of Object.keys(headers)) {
       if (/^sec-ch-ua/i.test(name)) delete headers[name];
     }
     headers['User-Agent'] = FIREFOX_UA;
-    callback({ requestHeaders: headers });
+    return callback({ requestHeaders: headers });
   });
 }
 
@@ -46,10 +52,9 @@ function patchSession(ses) {
 function patchWebContents(wc) {
   if (wc.getType() === 'backgroundPage' || wc.getType() === 'remote') return;
   let normalUa = null;
-  wc.on('did-start-navigation', (details) => {
-    if (!details.isMainFrame || details.isSameDocument) return;
+  const update = (url) => {
     const current = wc.getUserAgent();
-    if (isGoogleLogin(details.url)) {
+    if (isGoogleLogin(url)) {
       if (current !== FIREFOX_UA) {
         normalUa = current;
         wc.setUserAgent(FIREFOX_UA);
@@ -57,7 +62,14 @@ function patchWebContents(wc) {
     } else if (current === FIREFOX_UA) {
       wc.setUserAgent(normalUa || app.userAgentFallback);
     }
+  };
+  wc.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) update(details.url);
   });
+  // On arrive souvent à la connexion, et on en repart, par une redirection.
+  // Changer l'user-agent avant la fin du chargement relancerait la page (gênant
+  // pour une adresse de retour à usage unique) : on attend qu'elle soit chargée.
+  wc.on('did-stop-loading', () => { if (!wc.isDestroyed()) update(wc.getURL()); });
 }
 
 // À appeler avant la création des sessions et des fenêtres.

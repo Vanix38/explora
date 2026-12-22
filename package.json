@@ -6,6 +6,9 @@
   "private": true,
   "scripts": {
     "start": "electron .",
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "node --test \"test/unit/*.test.js\"",
+    "test:e2e": "playwright test",
     "dist": "electron-builder --win nsis --x64",
     "icon": "electron scripts/make-icon.js",
     "postinstall": "install-electron"
@@ -13,8 +16,11 @@
   "author": "Vanix38",
   "license": "MIT",
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "electron": "^45.4.1",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "selfsigned": "^5.5.0",
+    "smtp-server": "^3.23.0"
   },
   "productName": "Explora",
   "build": {

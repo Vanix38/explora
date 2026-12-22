@@ -94,6 +94,9 @@ class TabManager extends EventEmitter {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
+        // sinon une page qui change d'adresse toute seule prend le focus : à la
+        // barre d'adresse, ou à l'autre panneau d'un écran partagé
+        focusOnNavigation: false,
       },
     });
     const id = this.nextId++;
@@ -434,6 +437,25 @@ class TabManager extends EventEmitter {
     }
   }
 
+  // Fenêtre fermée : Electron ne détruit pas les pages (WebContentsView) avec
+  // elle, elles continueraient de tourner (son, connexions) en arrière-plan.
+  destroy() {
+    clearTimeout(this.blockedTimer);
+    this.removeAllListeners();
+    const tabs = [...this.tabs.values()];
+    this.tabs.clear();
+    this.order = [];
+    this.splits = [];
+    this.activeId = null;
+    for (const tab of tabs) {
+      const views = [tab.devtools, tab.view];
+      tab.devtools = null; // sinon « devtools-closed » redessinerait la fenêtre détruite
+      for (const view of views) {
+        if (view && !view.webContents.isDestroyed()) view.webContents.close();
+      }
+    }
+  }
+
   // Ferme plusieurs onglets d'un coup (clic droit sur un onglet)
   closeMany(ids) {
     for (const id of ids) if (this.tabs.has(id)) this.close(id);
@@ -600,8 +622,13 @@ class TabManager extends EventEmitter {
     if (h && h.canGoForward()) h.goForward();
   }
 
+  // Recharger pendant qu'une page s'affiche, dans le traitement même d'une touche
+  // ou d'un clic, fait planter Electron : on attend le tour suivant.
   reload() {
-    this.active()?.view.webContents.reload();
+    const wc = this.active()?.view.webContents;
+    setImmediate(() => {
+      if (wc && !wc.isDestroyed()) wc.reload();
+    });
   }
 
   stop() {

@@ -26,7 +26,7 @@
 // défaut, et ne répond qu'à l'extension (voir attachDevTools).
 const path = require('path');
 const crypto = require('crypto');
-const { session, webContents: allWebContents, webFrameMain } = require('electron');
+const { net, session, webContents: allWebContents, webFrameMain } = require('electron');
 
 const SCHEME = 'explora-devtools';
 const EXT_DIR = path.join(__dirname, '..', 'devtools-ext').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
@@ -80,49 +80,85 @@ function splitHeaders(list, mode) {
 
 const TEXT_TYPE = /^(text\/|application\/(json|[\w.+-]+\+json|javascript|ecmascript|xml|[\w.+-]+\+xml|x-www-form-urlencoded|graphql)|image\/svg\+xml)/i;
 
-async function readResponse(res, started) {
-  const headers = [...res.headers.entries()].map(([name, value]) => ({ name, value }));
-  const type = res.headers.get('content-type') || '';
-  const buf = Buffer.from(await res.arrayBuffer());
-  const isText = !type || TEXT_TYPE.test(type);
-  return {
-    status: res.status,
-    statusText: res.statusText,
-    url: res.url,
-    redirected: res.redirected,
-    headers,
-    size: buf.length,
-    time: Math.round(performance.now() - started),
-    body: isText ? buf.subarray(0, MAX_BODY).toString('utf8') : null,
-    truncated: isText && buf.length > MAX_BODY,
-  };
+// Envoie la requête avec la session donnée. On utilise net.request plutôt que
+// session.fetch, qui n'indique pas les redirections suivies et échoue quand on
+// demande de ne pas les suivre.
+function request(ses, { method, url, headers, body, credentials, follow }) {
+  return new Promise((resolve, reject) => {
+    const started = performance.now();
+    const req = net.request({ session: ses, method, url, credentials, redirect: 'manual', bypassCustomProtocolHandlers: true });
+    const timer = setTimeout(() => {
+      reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' }));
+      req.abort();
+    }, TIMEOUT);
+    let current = url;
+    const finish = (res, rawHeaders, buf) => {
+      clearTimeout(timer);
+      const list = Object.entries(rawHeaders).flatMap(([name, value]) => [value].flat().map((v) => ({ name, value: v })));
+      const type = list.find((h) => h.name.toLowerCase() === 'content-type')?.value || '';
+      const isText = !type || TEXT_TYPE.test(type);
+      resolve({
+        status: res.statusCode,
+        statusText: res.statusMessage,
+        url: current,
+        redirected: current !== url,
+        headers: list,
+        size: buf.length,
+        time: Math.round(performance.now() - started),
+        body: isText ? buf.subarray(0, MAX_BODY).toString('utf8') : null,
+        truncated: isText && buf.length > MAX_BODY,
+      });
+    };
+    req.on('redirect', (statusCode, _method, redirectUrl, responseHeaders) => {
+      if (follow) {
+        current = redirectUrl;
+        req.followRedirect();
+      } else {
+        finish({ statusCode, statusMessage: '' }, responseHeaders, Buffer.alloc(0));
+        req.abort();
+      }
+    });
+    req.on('response', (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('error', reject);
+      res.on('end', () => finish(res, res.headers, Buffer.concat(chunks)));
+    });
+    req.on('error', (e) => { clearTimeout(timer); reject(e); });
+    try {
+      for (const [name, value] of headers) req.setHeader(name, value);
+      req.end(body);
+    } catch (e) {
+      clearTimeout(timer);
+      req.abort();
+      reject(e);
+    }
+  });
 }
 
 // Mode « navigateur » : envoyée par le processus principal avec la session de l'onglet
 async function sendFromBrowser(wc, req) {
   const { send, ignored, invalid } = splitHeaders(req.headers, 'browser');
   const hasCookie = send.some(([n]) => n.toLowerCase() === 'cookie');
-  const init = {
-    method: req.method,
-    headers: send,
-    // un en-tête Cookie saisi remplace les cookies de la session
-    credentials: hasCookie ? 'omit' : 'include',
-    redirect: req.followRedirects === false ? 'manual' : 'follow',
-    signal: AbortSignal.timeout(TIMEOUT),
-    bypassCustomProtocolHandlers: true,
-  };
-  if (req.body != null && req.body !== '' && !['GET', 'HEAD'].includes(req.method)) init.body = req.body;
-  const started = performance.now();
+  const hasBody = req.body != null && req.body !== '' && !['GET', 'HEAD'].includes(req.method);
   let res;
   try {
-    res = await wc.session.fetch(req.url, init);
+    res = await request(wc.session, {
+      method: req.method,
+      url: req.url,
+      headers: send,
+      body: hasBody ? req.body : undefined,
+      // un en-tête Cookie saisi remplace les cookies de la session
+      credentials: hasCookie ? 'omit' : 'include',
+      follow: req.followRedirects !== false,
+    });
   } catch (e) {
     if (/ERR_BLOCKED_BY_CLIENT/.test(e?.message)) {
       throw new Error('Requête bloquée par le bloqueur de pubs d’Explora (autorisez le site depuis son bouton, puis réessayez).');
     }
     throw e;
   }
-  return { ...(await readResponse(res, started)), ignored, invalid };
+  return { ...res, ignored, invalid };
 }
 
 // Mode « page » : fetch() exécuté dans la page inspectée (cadre principal)

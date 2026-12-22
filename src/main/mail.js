@@ -422,9 +422,10 @@ function forwardAttachments(accountId, folder, uid) {
 
 function parseRecipients(value) {
   const list = addressparser(String(value || ''), { flatten: true })
-    .filter((a) => a.address)
-    .map((a) => ({ name: a.name || '', address: a.address.trim() }));
-  for (const a of list) if (!isEmail(a.address)) throw new UserError(`Adresse invalide : ${a.address}`);
+    .filter((a) => a.address || a.name)
+    .map((a) => ({ name: a.name || '', address: (a.address || '').trim() }));
+  // un nom sans adresse (« bob, alice@… ») est une erreur, pas un destinataire à ignorer
+  for (const a of list) if (!isEmail(a.address)) throw new UserError(`Adresse invalide : ${a.address || a.name}`);
   return list;
 }
 
