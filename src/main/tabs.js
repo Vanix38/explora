@@ -94,6 +94,9 @@ class TabManager extends EventEmitter {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
+        // sinon une page qui change d'adresse toute seule prend le focus : à la
+        // barre d'adresse, ou à l'autre panneau d'un écran partagé
+        focusOnNavigation: false,
       },
     });
     const id = this.nextId++;
@@ -431,6 +434,25 @@ class TabManager extends EventEmitter {
       this.syncViews();
       this.layout();
       this.emitState();
+    }
+  }
+
+  // Fenêtre fermée : Electron ne détruit pas les pages (WebContentsView) avec
+  // elle, elles continueraient de tourner (son, connexions) en arrière-plan.
+  destroy() {
+    clearTimeout(this.blockedTimer);
+    this.removeAllListeners();
+    const tabs = [...this.tabs.values()];
+    this.tabs.clear();
+    this.order = [];
+    this.splits = [];
+    this.activeId = null;
+    for (const tab of tabs) {
+      const views = [tab.devtools, tab.view];
+      tab.devtools = null; // sinon « devtools-closed » redessinerait la fenêtre détruite
+      for (const view of views) {
+        if (view && !view.webContents.isDestroyed()) view.webContents.close();
+      }
     }
   }
 

@@ -15,6 +15,7 @@ const WEB_STORE_URL = 'https://chromewebstore.google.com/';
 let extensions = null;
 let extSession = null;
 let ready = false;
+let adding = false; // ajout d'un onglet en cours (voir addTab)
 
 // Résumé lisible des permissions demandées par une extension
 const PERMISSION_LABELS = {
@@ -71,7 +72,11 @@ async function beforeInstall({ localizedName, manifest, icon, browserWindow }) {
 // `impl` fournit la création / sélection / fermeture d'onglets pour chrome.tabs.
 async function init(partition, impl) {
   extSession = session.fromPartition(partition);
-  extensions = new ElectronChromeExtensions({ session: extSession, ...impl });
+  extensions = new ElectronChromeExtensions({
+    session: extSession,
+    ...impl,
+    selectTab: (...args) => { if (!adding) impl.selectTab(...args); },
+  });
   // icônes des boutons d'extension : interface (session par défaut) et page interne
   ElectronChromeExtensions.handleCRXProtocol(session.defaultSession);
   ElectronChromeExtensions.handleCRXProtocol(extSession);
@@ -85,8 +90,18 @@ async function init(partition, impl) {
 
 const isExtensionSession = (ses) => !!extSession && ses === extSession;
 
-function addTab(webContents, win) {
-  if (extensions && isExtensionSession(webContents.session)) extensions.addTab(webContents, win);
+// La bibliothèque considère tout nouvel onglet comme actif et demande de
+// l'afficher : on l'ignore et on lui rend l'onglet actif (`active`), sinon un
+// onglet ouvert en arrière-plan passerait au premier plan.
+function addTab(webContents, win, active) {
+  if (!extensions || !isExtensionSession(webContents.session)) return;
+  adding = true;
+  try {
+    extensions.addTab(webContents, win);
+    if (active && !active.isDestroyed()) extensions.selectTab(active);
+  } finally {
+    adding = false;
+  }
 }
 
 function selectTab(webContents) {
@@ -153,7 +168,9 @@ module.exports = {
   isReady: () => ready,
   onChange(cb) {
     if (!extSession) return;
-    extSession.extensions.on('extension-loaded', cb);
-    extSession.extensions.on('extension-unloaded', cb);
+    // une extension retirée est encore dans la liste au moment de l'événement
+    const later = () => setImmediate(cb);
+    extSession.extensions.on('extension-loaded', later);
+    extSession.extensions.on('extension-unloaded', later);
   },
 };

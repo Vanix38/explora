@@ -318,7 +318,7 @@ function saveSessionNow() {
 
 function openInitialTabs(ctx, restore) {
   const last = restore && config.getConfig().restoreTabs ? config.getLastSession() : null;
-  const saved = (last?.tabs || []).map((t) => ({ ...t, url: upgradeLegacyUrl(t.url) })).filter((t) => isHttpUrl(t.url) || internal.isInternalUrl(t.url));
+  const saved = (last?.tabs || []).map((t, index) => ({ ...t, index, url: upgradeLegacyUrl(t.url) })).filter((t) => isHttpUrl(t.url) || internal.isInternalUrl(t.url));
   if (saved.length === 0) {
     newTab(ctx);
     return;
@@ -330,7 +330,7 @@ function openInitialTabs(ctx, restore) {
     if (members.length && g) ctx.tabs.createGroup(members, { title: g.title || '', color: g.color, collapsed: !!g.collapsed });
   });
   // indices de l'enregistrement -> onglets rouverts (les adresses invalides sont sautées)
-  const byIndex = new Map(saved.map((t, i) => [last.tabs.indexOf(t), ids[i]]));
+  const byIndex = new Map(saved.map((t, i) => [t.index, ids[i]]));
   // écrans partagés
   for (const sp of Array.isArray(last.splits) ? last.splits : []) {
     if (!Array.isArray(sp?.tabs)) continue;
@@ -433,7 +433,7 @@ function createWindow({ isPrivate = false, restore = true } = {}) {
   tabs.on('split-layout', (layout) => sendToUi(ctx, 'split:layout', layout));
   if (!isPrivate) tabs.on('split-resized', saveSessionSoon);
   // Les onglets de la session normale sont visibles des extensions (chrome.tabs)
-  tabs.on('tab-created', (tab) => extensions.addTab(tab.view.webContents, win));
+  tabs.on('tab-created', (tab) => extensions.addTab(tab.view.webContents, win, tabs.active()?.view.webContents));
   tabs.on('tab-activated', (tab) => extensions.selectTab(tab.view.webContents));
   tabs.on('tab-closed', (tab) => extensions.removeTab(tab.view.webContents));
 
@@ -466,6 +466,7 @@ function createWindow({ isPrivate = false, restore = true } = {}) {
   if (!isPrivate) win.on('close', saveSessionNow);
   win.on('closed', () => {
     suggestPopup.destroy();
+    tabs.destroy();
     windows.delete(ctx);
     if (mainCtx === ctx) mainCtx = null;
     if (isPrivate) {
