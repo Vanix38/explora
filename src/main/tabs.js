@@ -622,8 +622,13 @@ class TabManager extends EventEmitter {
     if (h && h.canGoForward()) h.goForward();
   }
 
+  // Recharger pendant qu'une page s'affiche, dans le traitement même d'une touche
+  // ou d'un clic, fait planter Electron : on attend le tour suivant.
   reload() {
-    this.active()?.view.webContents.reload();
+    const wc = this.active()?.view.webContents;
+    setImmediate(() => {
+      if (wc && !wc.isDestroyed()) wc.reload();
+    });
   }
 
   stop() {

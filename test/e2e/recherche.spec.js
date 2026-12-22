@@ -105,6 +105,7 @@ test('autocomplétion : clic et Ctrl+clic sur une ligne', async ({ explora, web 
   await expect(rows).toHaveCount(2);
   await rows.nth(1).dispatchEvent('mousedown', { button: 0, ctrlKey: true });
   await app.expectTabs(['explora://home/', 'https://www.google.com/search?q=chat%20noir']);
+  await expect.poll(async () => (await app.state()).tabs[1].loading).toBe(false); // enregistrée une fois chargée
   await app.type('chat');
   await expect(rows).toHaveCount(3); // la recherche précédente est dans l'historique
   await rows.nth(0).dispatchEvent('mousedown', { button: 0 });

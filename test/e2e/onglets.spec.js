@@ -48,6 +48,20 @@ test('précédent, suivant, recharger', async ({ explora, web }) => {
   await expect.poll(count).toBe(before + 1);
 });
 
+test('recharger plusieurs fois de suite ne fait pas planter l’app', async ({ explora, web }) => {
+  const app = await explora();
+  await app.goTo(A);
+  const count = () => web.requests.filter((r) => r.host === 'a.test' && r.path === '/').length;
+  for (let i = 0; i < 40; i++) {
+    const before = count();
+    await app.ui.locator('#reload').click();
+    await expect.poll(count, { intervals: [1] }).toBeGreaterThan(before);
+    await app.press('F5'); // pendant que la page s'affiche
+    await expect(app.ui.locator('#reload')).toHaveText('↻');
+  }
+  await app.expectActive(A);
+});
+
 test('arrêter une page qui ne finit pas de charger', async ({ explora, web }) => {
   web.routes['lent.test/'] = () => {}; // ne répond jamais
   const app = await explora();
